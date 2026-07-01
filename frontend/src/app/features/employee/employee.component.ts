@@ -12,7 +12,7 @@ import { Subscription } from 'rxjs';
   styleUrls: ['./employee.component.css']
 })
 export class EmployeeComponent implements OnInit, OnDestroy {
-  activeSection: 'dashboard' | 'spots' | 'reservations' | 'scanner' | 'profile' = 'dashboard';
+  activeSection: 'dashboard' | 'spots' | 'reservations' | 'scanner' | 'profile' | 'reclamations' = 'dashboard';
   
   // State variables
   profile: any = null;

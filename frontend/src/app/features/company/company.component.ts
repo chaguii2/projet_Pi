@@ -1,17 +1,19 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, AfterViewInit, OnDestroy } from '@angular/core';
+import * as L from 'leaflet';
 import { UserService } from '../../core/services/user.service';
 import { AuthService } from '../../core/services/auth.service';
 import { SubscriptionService } from '../../core/services/subscription.service';
 import { ReservationService } from '../../core/services/reservation.service';
 import { FaceAuthService } from '../../core/services/face-auth.service';
+import { LeafletMapService } from '../../core/services/leaflet-map.service';
 
 @Component({
   selector: 'app-company',
   templateUrl: './company.component.html',
   styleUrls: ['./company.component.css']
 })
-export class CompanyComponent implements OnInit {
-  activeSection: 'parking' | 'employees' | 'profile' | 'subscriptions' | 'reservations' = 'parking';
+export class CompanyComponent implements OnInit, AfterViewInit, OnDestroy {
+  activeSection: 'parking' | 'employees' | 'profile' | 'subscriptions' | 'reservations' | 'reclamations' = 'parking';
   profile: any = null;
   employees: any[] = [];
   parkings: any[] = [];
@@ -28,6 +30,14 @@ export class CompanyComponent implements OnInit {
   parkingSpots: number | null = null;
   parkingPrice: number | null = null;
   parkingSubmitted = false;
+
+  // Map & geocoding state
+  parkingLat = 36.8065;
+  parkingLng = 10.1815;
+  addressSuggestions: any[] = [];
+  private addressMap: L.Map | null = null;
+  private addressMarker: L.Marker | null = null;
+  private suggestTimer: any = null;
 
   // Employee form
   empName = '';
@@ -78,7 +88,8 @@ export class CompanyComponent implements OnInit {
     private authService: AuthService,
     private subscriptionService: SubscriptionService,
     private reservationService: ReservationService,
-    private faceAuthService: FaceAuthService
+    private faceAuthService: FaceAuthService,
+    private leafletMapService: LeafletMapService
   ) {}
 
   ngOnInit(): void {
@@ -86,6 +97,72 @@ export class CompanyComponent implements OnInit {
     this.loadEmployees();
     this.loadParkings();
     this.loadSubscribers();
+  }
+
+  ngAfterViewInit(): void {
+    // Init mini-map after DOM is ready (section may not be visible yet, so we delay)
+    setTimeout(() => this.initParkingAddressMap(), 300);
+  }
+
+  ngOnDestroy(): void {
+    if (this.addressMap) { this.addressMap.remove(); this.addressMap = null; }
+  }
+
+  initParkingAddressMap(): void {
+    const el = document.getElementById('company-address-map');
+    if (!el || this.addressMap) return;
+    const { map, marker } = this.leafletMapService.initAddressMap(
+      'company-address-map',
+      this.parkingLat,
+      this.parkingLng,
+      (lat, lng) => {
+        this.parkingLat = lat;
+        this.parkingLng = lng;
+        // Reverse geocode to fill address fields
+        this.leafletMapService.geocodeAddress(`${lat},${lng}`).then(result => {
+          if (result) {
+            const parts = result.displayName.split(',');
+            if (!this.parkingAddress) this.parkingAddress = parts.slice(0, 2).join(',').trim();
+          }
+        });
+      }
+    );
+    this.addressMap = map;
+    this.addressMarker = marker;
+  }
+
+  onAddressInput(): void {
+    clearTimeout(this.suggestTimer);
+    this.suggestTimer = setTimeout(async () => {
+      this.addressSuggestions = await this.leafletMapService.searchSuggestions(this.parkingAddress);
+    }, 400);
+  }
+
+  selectSuggestion(s: any): void {
+    this.addressSuggestions = [];
+    this.parkingAddress = [s.address?.road, s.address?.house_number].filter(Boolean).join(' ') || s.display_name.split(',')[0];
+    this.parkingCity    = s.address?.city || s.address?.town || s.address?.village || this.parkingCity;
+    this.parkingZip     = s.address?.postcode || this.parkingZip;
+    this.parkingLat     = parseFloat(s.lat);
+    this.parkingLng     = parseFloat(s.lon);
+    if (this.addressMarker && this.addressMap) {
+      this.leafletMapService.moveMarker(this.addressMarker, this.parkingLat, this.parkingLng, this.addressMap);
+    } else {
+      // Map not yet initialized – try now
+      setTimeout(() => {
+        this.initParkingAddressMap();
+        if (this.addressMarker && this.addressMap) {
+          this.leafletMapService.moveMarker(this.addressMarker, this.parkingLat, this.parkingLng, this.addressMap);
+        }
+      }, 400);
+    }
+  }
+
+  onSectionChange(section: string): void {
+    this.activeSection = section as any;
+    if (section === 'parking') {
+      setTimeout(() => this.initParkingAddressMap(), 200);
+    }
   }
 
   showToast(msg: string, type: 'success' | 'error' = 'success'): void {
@@ -167,7 +244,11 @@ export class CompanyComponent implements OnInit {
       city: this.parkingCity,
       zipCode: this.parkingZip,
       totalSpots: this.parkingSpots,
-      pricePerHour: this.parkingPrice
+      pricePerHour: this.parkingPrice,
+      location: {
+        type: 'Point',
+        coordinates: [this.parkingLng, this.parkingLat]
+      }
     }).subscribe({
       next: (res) => {
         this.isLoading = false;
@@ -175,6 +256,13 @@ export class CompanyComponent implements OnInit {
         this.showToast('Demande de parking envoyée ! L\'administrateur a été notifié.');
         this.parkingName = this.parkingAddress = this.parkingCity = this.parkingZip = '';
         this.parkingSpots = this.parkingPrice = null;
+        this.parkingLat = 36.8065;
+        this.parkingLng = 10.1815;
+        this.addressSuggestions = [];
+        // Reset map to default
+        if (this.addressMarker && this.addressMap) {
+          this.leafletMapService.moveMarker(this.addressMarker, this.parkingLat, this.parkingLng, this.addressMap);
+        }
         this.loadParkings();
       },
       error: (e) => {

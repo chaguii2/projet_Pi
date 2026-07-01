@@ -1,0 +1,354 @@
+<!-- reclamation.component.html -->
+
+<!-- ═══ TOAST ══════════════════════════════════════════════════════════════ -->
+<div *ngIf="toastMessage" class="claim-toast" [class.toast-error]="toastType === 'error'">
+  {{ toastMessage }}
+</div>
+
+<!-- ═══ LOADING ════════════════════════════════════════════════════════════ -->
+<div *ngIf="isLoading" class="claim-loader">
+  <div class="loader-spinner"></div>
+</div>
+
+<div class="claim-wrapper">
+
+  <!-- ═══ EN-TÊTE & NAVIGATION ════════════════════════════════════════════ -->
+  <div class="claim-header">
+    <div class="claim-header-left">
+      <h2 class="claim-title">
+        <span class="claim-icon">📋</span>
+        <span *ngIf="currentView === 'list'">{{ isAdmin ? 'Gestion des Réclamations' : 'Mes Réclamations' }}</span>
+        <span *ngIf="currentView === 'new'">Nouvelle Réclamation</span>
+        <span *ngIf="currentView === 'detail' && selectedClaim">
+          {{ selectedClaim.claimNumber }}
+        </span>
+      </h2>
+      <span *ngIf="currentView === 'list'" class="claim-count-badge">{{ totalClaims }}</span>
+    </div>
+    <div class="claim-header-actions">
+      <button *ngIf="currentView !== 'list'" class="btn-back" (click)="showList()">
+        ← Retour
+      </button>
+      <button *ngIf="currentView === 'list' && !isAdmin" class="btn-new-claim" (click)="showNew()">
+        + Nouvelle réclamation
+      </button>
+    </div>
+  </div>
+
+  <!-- ═══ STATS ADMIN ═════════════════════════════════════════════════════ -->
+  <div *ngIf="isAdmin && stats && currentView === 'list'" class="claim-stats-grid">
+    <div class="stat-card stat-total">
+      <div class="stat-icon">📋</div>
+      <div class="stat-value">{{ stats.total }}</div>
+      <div class="stat-label">Total</div>
+    </div>
+    <div class="stat-card stat-open">
+      <div class="stat-icon">🔵</div>
+      <div class="stat-value">{{ stats.byStatus?.open || 0 }}</div>
+      <div class="stat-label">Ouvertes</div>
+    </div>
+    <div class="stat-card stat-progress">
+      <div class="stat-icon">🟡</div>
+      <div class="stat-value">{{ stats.byStatus?.in_progress || 0 }}</div>
+      <div class="stat-label">En cours</div>
+    </div>
+    <div class="stat-card stat-resolved">
+      <div class="stat-icon">✅</div>
+      <div class="stat-value">{{ stats.byStatus?.resolved || 0 }}</div>
+      <div class="stat-label">Résolues</div>
+    </div>
+    <div class="stat-card stat-overdue">
+      <div class="stat-icon">⚠️</div>
+      <div class="stat-value">{{ stats.overdueCount || 0 }}</div>
+      <div class="stat-label">SLA dépassé</div>
+    </div>
+    <div class="stat-card stat-rate">
+      <div class="stat-icon">📈</div>
+      <div class="stat-value">{{ stats.resolutionRate || 0 }}%</div>
+      <div class="stat-label">Taux résolution</div>
+    </div>
+  </div>
+
+  <!-- ═══ VUE : LISTE ═════════════════════════════════════════════════════ -->
+  <div *ngIf="currentView === 'list'" class="claim-list-section">
+
+    <!-- Filtres -->
+    <div class="claim-filters">
+      <div class="filter-group">
+        <input *ngIf="isAdmin" type="text" class="filter-input" placeholder="🔍 Rechercher..."
+          [(ngModel)]="searchText" (keyup.enter)="applyFilters()" />
+        <select class="filter-select" [(ngModel)]="filterStatus" (change)="applyFilters()">
+          <option value="">Tous les statuts</option>
+          <option value="open">Ouverte</option>
+          <option value="in_progress">En cours</option>
+          <option value="resolved">Résolue</option>
+          <option value="rejected">Rejetée</option>
+          <option value="closed">Fermée</option>
+        </select>
+        <select class="filter-select" [(ngModel)]="filterPriority" (change)="applyFilters()">
+          <option value="">Toutes priorités</option>
+          <option value="urgent">🔴 Urgente</option>
+          <option value="high">🟠 Haute</option>
+          <option value="medium">🟡 Moyenne</option>
+          <option value="low">🟢 Faible</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Liste vide -->
+    <div *ngIf="getDisplayClaims().length === 0 && !isLoading" class="claim-empty">
+      <div class="empty-icon">📭</div>
+      <p>Aucune réclamation trouvée.</p>
+      <button *ngIf="!isAdmin" class="btn-new-claim" (click)="showNew()">
+        Soumettre une réclamation
+      </button>
+    </div>
+
+    <!-- Cartes réclamations -->
+    <div class="claim-cards">
+      <div *ngFor="let claim of getDisplayClaims()" class="claim-card" (click)="openDetail(claim)">
+
+        <div class="claim-card-top">
+          <div class="claim-card-meta">
+            <span class="claim-number">{{ claim.claimNumber }}</span>
+            <span class="claim-status-badge" [class]="getStatusClass(claim.status)">
+              {{ statusLabels[claim.status] || claim.status }}
+            </span>
+            <span class="claim-priority-badge" [class]="getPriorityClass(claim.priority)">
+              {{ claim.priority | uppercase }}
+            </span>
+          </div>
+          <span class="claim-date">{{ claim.createdAt | date:'dd/MM/yyyy HH:mm' }}</span>
+        </div>
+
+        <h3 class="claim-card-subject">{{ claim.subject }}</h3>
+        <p class="claim-card-category">{{ getCategoryLabel(claim.category) }}</p>
+
+        <div *ngIf="isAdmin" class="claim-card-submitter">
+          👤 {{ claim.submitterName }} · {{ claim.submitterEmail }}
+        </div>
+
+        <div class="claim-card-footer">
+          <span class="claim-sla" [class.sla-overdue]="claim.isOverdue">
+            {{ getSlaLabel(claim) }}
+          </span>
+          <span class="claim-messages-count">
+            💬 {{ claim.messages?.length || 0 }}
+          </span>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Pagination -->
+    <div *ngIf="totalPages > 1" class="claim-pagination">
+      <button [disabled]="currentPage === 1" (click)="goToPage(currentPage - 1)">←</button>
+      <span>{{ currentPage }} / {{ totalPages }}</span>
+      <button [disabled]="currentPage === totalPages" (click)="goToPage(currentPage + 1)">→</button>
+    </div>
+
+  </div><!-- /VUE LISTE -->
+
+  <!-- ═══ VUE : NOUVELLE RÉCLAMATION ══════════════════════════════════════ -->
+  <div *ngIf="currentView === 'new'" class="claim-form-section">
+    <form (submit)="onSubmitClaim($event)" class="claim-form">
+
+      <!-- Catégorie -->
+      <div class="form-group">
+        <label class="form-label">Catégorie *</label>
+        <div class="category-grid">
+          <button *ngFor="let cat of categories" type="button"
+            class="category-btn" [class.active]="formCategory === cat.value"
+            (click)="formCategory = cat.value">
+            {{ cat.label }}
+          </button>
+        </div>
+      </div>
+
+      <!-- Sujet -->
+      <div class="form-group">
+        <label class="form-label">Sujet *</label>
+        <input type="text" class="form-input" [(ngModel)]="formSubject" name="subject"
+          placeholder="Résumez votre problème en quelques mots..." maxlength="150" required />
+        <span class="char-count">{{ formSubject.length }}/150</span>
+      </div>
+
+      <!-- Priorité -->
+      <div class="form-group">
+        <label class="form-label">Priorité</label>
+        <div class="priority-selector">
+          <button *ngFor="let p of priorities" type="button"
+            class="priority-btn" [class]="p.badge" [class.selected]="formPriority === p.value"
+            (click)="formPriority = p.value">
+            {{ p.label }}
+          </button>
+        </div>
+      </div>
+
+      <!-- Description -->
+      <div class="form-group">
+        <label class="form-label">Description *</label>
+        <textarea class="form-textarea" [(ngModel)]="formDescription" name="description"
+          placeholder="Décrivez votre problème en détail..." maxlength="2000" rows="6" required></textarea>
+        <span class="char-count">{{ formDescription.length }}/2000</span>
+      </div>
+
+      <!-- Photos -->
+      <div class="form-group">
+        <label class="form-label">Photos (facultatif, max 5)</label>
+        <div class="upload-zone" (click)="fileInput.click()">
+          <input #fileInput type="file" accept="image/*" multiple (change)="onFileChange($event)" hidden />
+          <div class="upload-icon">📷</div>
+          <p>Glissez des photos ici ou cliquez pour sélectionner</p>
+          <p class="upload-hint">JPEG, PNG, WEBP · Max 5 Mo par fichier</p>
+        </div>
+        <div *ngIf="formFilePreviews.length > 0" class="file-previews">
+          <div *ngFor="let preview of formFilePreviews; let i = index" class="file-preview-item">
+            <img [src]="preview" alt="Preview" />
+            <button type="button" class="remove-file" (click)="removeFile(i)">✕</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Actions -->
+      <div class="form-actions">
+        <button type="button" class="btn-cancel" (click)="showList()">Annuler</button>
+        <button type="submit" class="btn-submit" [disabled]="isLoading || !formCategory || !formSubject || !formDescription">
+          <span *ngIf="!isLoading">📤 Soumettre</span>
+          <span *ngIf="isLoading">Envoi en cours...</span>
+        </button>
+      </div>
+
+    </form>
+  </div><!-- /VUE NOUVELLE -->
+
+  <!-- ═══ VUE : DÉTAIL ════════════════════════════════════════════════════ -->
+  <div *ngIf="currentView === 'detail' && selectedClaim" class="claim-detail-section">
+
+    <!-- Info claim -->
+    <div class="claim-detail-header">
+      <div class="claim-detail-badges">
+        <span class="claim-status-badge" [class]="getStatusClass(selectedClaim.status)">
+          {{ statusLabels[selectedClaim.status] || selectedClaim.status }}
+        </span>
+        <span class="claim-priority-badge" [class]="getPriorityClass(selectedClaim.priority)">
+          {{ selectedClaim.priority | uppercase }}
+        </span>
+        <span class="claim-category-tag">{{ getCategoryLabel(selectedClaim.category) }}</span>
+      </div>
+      <span class="claim-date-detail">
+        Soumise le {{ selectedClaim.createdAt | date:'dd/MM/yyyy à HH:mm' }}
+      </span>
+    </div>
+
+    <h3 class="claim-detail-subject">{{ selectedClaim.subject }}</h3>
+    <p class="claim-detail-description">{{ selectedClaim.description }}</p>
+
+    <!-- SLA -->
+    <div *ngIf="selectedClaim.slaDeadline && !['resolved','rejected','closed'].includes(selectedClaim.status)"
+         class="sla-info" [class.sla-breached]="selectedClaim.isOverdue">
+      <span>⏱️ {{ getSlaLabel(selectedClaim) }}</span>
+      <span class="sla-deadline">Délai : {{ selectedClaim.slaDeadline | date:'dd/MM HH:mm' }}</span>
+    </div>
+
+    <!-- Photos -->
+    <div *ngIf="selectedClaim.attachments?.length > 0" class="claim-attachments">
+      <h4>📎 Pièces jointes</h4>
+      <div class="attachments-grid">
+        <a *ngFor="let att of selectedClaim.attachments"
+           [href]="'/uploads/claims/' + att.filename" target="_blank" class="attachment-thumb">
+          <img [src]="'/uploads/claims/' + att.filename" [alt]="att.originalName" />
+          <span>{{ att.originalName }}</span>
+        </a>
+      </div>
+    </div>
+
+    <!-- Résolution affichée -->
+    <div *ngIf="selectedClaim.resolution" class="claim-resolution-box">
+      <h4>✅ Résolution</h4>
+      <p>{{ selectedClaim.resolution }}</p>
+      <span class="resolution-date">{{ selectedClaim.resolvedAt | date:'dd/MM/yyyy HH:mm' }}</span>
+    </div>
+
+    <!-- ── Actions Admin ── -->
+    <div *ngIf="isAdmin" class="admin-actions-panel">
+      <h4>⚙️ Actions administrateur</h4>
+
+      <!-- Changer statut -->
+      <div *ngIf="!['resolved','rejected','closed'].includes(selectedClaim.status)" class="status-action-row">
+        <button class="btn-status btn-reject"
+                (click)="updateStatus('rejected')">❌ Rejeter</button>
+        <button class="btn-status btn-progress"
+                *ngIf="selectedClaim.status === 'open'"
+                (click)="updateStatus('in_progress')">🟡 Prendre en charge</button>
+      </div>
+
+      <!-- Résoudre -->
+      <div *ngIf="!['resolved','rejected','closed'].includes(selectedClaim.status)" class="resolve-panel">
+        <label class="form-label">Texte de résolution</label>
+        <textarea class="form-textarea" [(ngModel)]="resolutionText" rows="3"
+          placeholder="Décrivez la solution apportée..."></textarea>
+        <button class="btn-resolve" (click)="submitResolution()"
+                [disabled]="!resolutionText.trim()">✅ Résoudre</button>
+      </div>
+    </div>
+
+    <!-- ── Notation client ── -->
+    <div *ngIf="!isAdmin && selectedClaim.status === 'resolved' && !selectedClaim.rating"
+         class="rating-panel">
+      <h4>⭐ Évaluez la résolution</h4>
+      <div class="star-row">
+        <button *ngFor="let s of [1,2,3,4,5]" type="button"
+          class="star-btn" [class.active]="ratingValue >= s"
+          (click)="ratingValue = s">★</button>
+      </div>
+      <textarea class="form-textarea" [(ngModel)]="ratingComment" rows="2"
+        placeholder="Commentaire optionnel..."></textarea>
+      <button class="btn-submit" (click)="submitRating()">Envoyer mon évaluation</button>
+    </div>
+
+    <!-- Évaluation existante -->
+    <div *ngIf="!isAdmin && selectedClaim.rating" class="rating-display">
+      <h4>⭐ Votre évaluation</h4>
+      <div class="stars-display">
+        <span *ngFor="let s of [1,2,3,4,5]" [class.star-filled]="selectedClaim.rating >= s">★</span>
+      </div>
+      <p *ngIf="selectedClaim.ratingComment">{{ selectedClaim.ratingComment }}</p>
+    </div>
+
+    <!-- ── Fil de messagerie ── -->
+    <div class="claim-messages-section">
+      <h4>💬 Discussion</h4>
+
+      <div class="messages-thread">
+        <div *ngIf="selectedClaim.messages?.length === 0" class="messages-empty">
+          Aucun message pour l'instant.
+        </div>
+        <div *ngFor="let msg of selectedClaim.messages"
+             class="message-bubble"
+             [class.mine]="isMyMessage(msg)"
+             [class.theirs]="!isMyMessage(msg)">
+          <div class="message-author">
+            <strong>{{ msg.authorName }}</strong>
+            <span class="message-role">{{ msg.authorRole }}</span>
+            <span class="message-time">{{ msg.createdAt | date:'dd/MM HH:mm' }}</span>
+          </div>
+          <div class="message-content">{{ msg.content }}</div>
+        </div>
+      </div>
+
+      <!-- Zone de saisie -->
+      <div *ngIf="!['closed','rejected'].includes(selectedClaim.status)" class="message-input-row">
+        <textarea class="message-input" [(ngModel)]="newMessage" rows="2"
+          placeholder="Votre message..." (keydown.control.enter)="sendMessage()"></textarea>
+        <button class="btn-send" (click)="sendMessage()"
+                [disabled]="!newMessage.trim() || isLoading">
+          ➤
+        </button>
+      </div>
+
+    </div><!-- /messagerie -->
+
+  </div><!-- /VUE DETAIL -->
+
+</div><!-- /wrapper -->

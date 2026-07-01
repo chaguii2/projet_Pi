@@ -2,20 +2,23 @@
   <h1><i class="fa-solid fa-building"></i> Espace Entreprise</h1>
 
   <div class="section-tabs">
-    <button [class.active]="activeSection === 'parking'" (click)="activeSection = 'parking'">
+    <button [class.active]="activeSection === 'parking'" (click)="onSectionChange('parking')">
       <i class="fa-solid fa-square-parking"></i> Intégrer un Parking
     </button>
-    <button [class.active]="activeSection === 'subscriptions'" (click)="activeSection = 'subscriptions'">
+    <button [class.active]="activeSection === 'subscriptions'" (click)="onSectionChange('subscriptions')">
       <i class="fa-solid fa-file-invoice-dollar"></i> Abonnements / Forfaits
     </button>
-    <button [class.active]="activeSection === 'reservations'" (click)="activeSection = 'reservations'">
-      <i class="fa-solid fa-chart-line"></i> Réservations & Stats
+    <button [class.active]="activeSection === 'reservations'" (click)="onSectionChange('reservations')">
+      <i class="fa-solid fa-chart-line"></i> Réservations &amp; Stats
     </button>
-    <button [class.active]="activeSection === 'employees'" (click)="activeSection = 'employees'">
+    <button [class.active]="activeSection === 'employees'" (click)="onSectionChange('employees')">
       <i class="fa-solid fa-users"></i> Employés ({{ employees.length }})
     </button>
-    <button [class.active]="activeSection === 'profile'" (click)="activeSection = 'profile'">
+    <button [class.active]="activeSection === 'profile'" (click)="onSectionChange('profile')">
       <i class="fa-solid fa-user-gear"></i> Profil
+    </button>
+    <button [class.active]="activeSection === 'reclamations'" (click)="onSectionChange('reclamations')">
+      <i class="fa-solid fa-circle-exclamation"></i> Réclamations
     </button>
   </div>
 
@@ -30,9 +33,25 @@
             <label>Nom du parking</label>
             <input type="text" class="form-control" [(ngModel)]="parkingName" name="parkingName" placeholder="Parking Centre-Ville" required>
           </div>
-          <div class="form-group">
+          <div class="form-group" style="position:relative;">
             <label>Adresse</label>
-            <input type="text" class="form-control" [(ngModel)]="parkingAddress" name="parkingAddress" placeholder="10 Rue du Port" required>
+            <input type="text" class="form-control" [(ngModel)]="parkingAddress" name="parkingAddress"
+              placeholder="Commencez à taper une adresse..."
+              (input)="onAddressInput()" autocomplete="off" required>
+            <!-- Autocomplete dropdown -->
+            <ul *ngIf="addressSuggestions.length > 0" style="
+              position:absolute;top:100%;left:0;right:0;z-index:9999;
+              background:#1e1e2e;border:1px solid #6366f1;border-radius:8px;
+              list-style:none;margin:4px 0 0;padding:0;max-height:200px;overflow-y:auto;
+              box-shadow:0 8px 24px rgba(0,0,0,0.4);">
+              <li *ngFor="let s of addressSuggestions"
+                (click)="selectSuggestion(s)"
+                style="padding:10px 14px;cursor:pointer;font-size:0.83rem;color:#e2e8f0;
+                       border-bottom:1px solid rgba(99,102,241,0.15);"
+                onmouseover="this.style.background='rgba(99,102,241,0.15)'"
+                onmouseout="this.style.background=''">📍 {{ s.display_name }}
+              </li>
+            </ul>
           </div>
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
             <div class="form-group">
@@ -52,6 +71,17 @@
             <div class="form-group">
               <label>Prix par heure (€)</label>
               <input type="number" class="form-control" [(ngModel)]="parkingPrice" name="parkingPrice" placeholder="2.50" step="0.01" min="0" required>
+            </div>
+          </div>
+          <!-- Mini-map for geolocation confirmation -->
+          <div style="margin-bottom:1rem;">
+            <label style="font-size:0.85rem;color:var(--text-secondary);display:flex;align-items:center;gap:0.5rem;margin-bottom:0.5rem;">
+              <i class="fa-solid fa-map-location-dot" style="color:var(--primary);"></i>
+              Position sur la carte <span style="font-size:0.75rem;color:var(--text-muted);">(déplacez le marqueur pour affiner)</span>
+            </label>
+            <div id="company-address-map" style="height:220px;border-radius:10px;border:1px solid var(--glass-border);overflow:hidden;"></div>
+            <div style="font-size:0.75rem;color:var(--text-muted);margin-top:4px;">
+              📍 Coordonnées : {{ parkingLat | number:'1.4-4' }}, {{ parkingLng | number:'1.4-4' }}
             </div>
           </div>
           <button type="submit" class="btn btn-primary" [disabled]="isLoading">
@@ -440,6 +470,11 @@
         <i class="fa-solid fa-floppy-disk"></i> Sauvegarder
       </button>
     </form>
+  </div>
+
+  <!-- Company Claims Section -->
+  <div *ngIf="activeSection === 'reclamations'" style="margin-top: 1.5rem;">
+    <app-reclamation></app-reclamation>
   </div>
 </div>
 

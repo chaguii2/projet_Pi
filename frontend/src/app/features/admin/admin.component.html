@@ -20,6 +20,9 @@
     <button [class.active]="activeSection === 'profile'" (click)="activeSection = 'profile'">
       <i class="fa-solid fa-user-shield"></i> Mon Profil
     </button>
+    <button [class.active]="activeSection === 'reclamations'" (click)="activeSection = 'reclamations'">
+      <i class="fa-solid fa-circle-exclamation"></i> Réclamations
+    </button>
   </div>
 
   <!-- Companies Section -->
@@ -238,6 +241,11 @@
         <i class="fa-solid fa-floppy-disk"></i> Sauvegarder les modifications
       </button>
     </form>
+  </div>
+
+  <!-- Admin Claims Section -->
+  <div *ngIf="activeSection === 'reclamations'" style="margin-top: 1.5rem;">
+    <app-reclamation></app-reclamation>
   </div>
 </div>
 

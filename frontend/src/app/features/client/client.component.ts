@@ -1,18 +1,20 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, AfterViewInit, OnDestroy } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
+import * as L from 'leaflet';
 import { SubscriptionService } from '../../core/services/subscription.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ReservationService } from '../../core/services/reservation.service';
 import { ParkingService } from '../../core/services/parking.service';
 import { UserService } from '../../core/services/user.service';
+import { LeafletMapService } from '../../core/services/leaflet-map.service';
 
 @Component({
   selector: 'app-client',
   templateUrl: './client.component.html',
   styleUrls: ['./client.component.css']
 })
-export class ClientComponent implements OnInit {
-  activeSection: 'parkings' | 'subscriptions' | 'reservations' | 'profile' = 'parkings';
+export class ClientComponent implements OnInit, AfterViewInit, OnDestroy {
+  activeSection: 'parkings' | 'subscriptions' | 'reservations' | 'profile' | 'reclamations' = 'parkings';
   
   // Data lists
   parkings: any[] = [];
@@ -54,13 +56,19 @@ export class ClientComponent implements OnInit {
   toastType: 'success' | 'error' = 'success';
   isLoading = false;
 
+  // Map state
+  private parkingMap: L.Map | null = null;
+  private parkingMarkers: L.Marker[] = [];
+  showMapView = true;
+
   constructor(
     private http: HttpClient,
     private subscriptionService: SubscriptionService,
     private reservationService: ReservationService,
     private parkingService: ParkingService,
     private userService: UserService,
-    public authService: AuthService
+    public authService: AuthService,
+    private leafletMapService: LeafletMapService
   ) {}
 
   ngOnInit(): void {
@@ -68,6 +76,47 @@ export class ClientComponent implements OnInit {
     this.loadParkings();
     this.loadMySubscriptions();
     this.loadMyReservations();
+  }
+
+  ngAfterViewInit(): void {
+    setTimeout(() => this.initParkingMap(), 400);
+  }
+
+  ngOnDestroy(): void {
+    if (this.parkingMap) { this.parkingMap.remove(); this.parkingMap = null; }
+  }
+
+  initParkingMap(): void {
+    const el = document.getElementById('client-parking-map');
+    if (!el || this.parkingMap) return;
+    this.parkingMap = this.leafletMapService.initMap('client-parking-map', 36.8065, 10.1815, 12);
+    this.refreshMapMarkers();
+  }
+
+  refreshMapMarkers(): void {
+    if (!this.parkingMap) return;
+    // Clear existing markers
+    this.parkingMarkers.forEach(m => m.remove());
+    this.parkingMarkers = [];
+    if (this.parkings.length === 0) return;
+    this.parkingMarkers = this.leafletMapService.addParkingMarkers(
+      this.parkingMap,
+      this.parkings,
+      (p) => this.startBooking(p),
+      (p) => this.selectParking(p)
+    );
+  }
+
+  onTabChange(section: string): void {
+    this.activeSection = section as any;
+    this.selectedParking = null;
+    this.selectedParkingForBooking = null;
+    if (section === 'parkings') {
+      setTimeout(() => {
+        if (!this.parkingMap) this.initParkingMap();
+        else this.parkingMap.invalidateSize();
+      }, 200);
+    }
   }
 
   showToast(msg: string, type: 'success' | 'error' = 'success'): void {
@@ -99,6 +148,7 @@ export class ClientComponent implements OnInit {
       next: (res) => {
         this.isLoading = false;
         this.parkings = res.data || [];
+        this.refreshMapMarkers();
       },
       error: () => {
         this.isLoading = false;

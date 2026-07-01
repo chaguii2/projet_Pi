@@ -2,17 +2,20 @@
   <h1><i class="fa-solid fa-user-circle"></i> Espace Client</h1>
 
   <div class="section-tabs">
-    <button [class.active]="activeSection === 'parkings'" (click)="activeSection = 'parkings'; selectedParking = null; selectedParkingForBooking = null;">
-      <i class="fa-solid fa-square-parking"></i> Parkings & Abonnements
+    <button [class.active]="activeSection === 'parkings'" (click)="onTabChange('parkings')">
+      <i class="fa-solid fa-square-parking"></i> Parkings &amp; Abonnements
     </button>
-    <button [class.active]="activeSection === 'subscriptions'" (click)="activeSection = 'subscriptions'; selectedParkingForBooking = null;">
+    <button [class.active]="activeSection === 'subscriptions'" (click)="onTabChange('subscriptions')">
       <i class="fa-solid fa-id-card"></i> Mes Cartes d'Abonnement ({{ mySubscriptions.length }})
     </button>
-    <button [class.active]="activeSection === 'reservations'" (click)="activeSection = 'reservations'; selectedParkingForBooking = null;">
+    <button [class.active]="activeSection === 'reservations'" (click)="onTabChange('reservations')">
       <i class="fa-solid fa-list-check"></i> Mes Réservations ({{ myReservations.length }})
     </button>
-    <button [class.active]="activeSection === 'profile'" (click)="activeSection = 'profile'; selectedParkingForBooking = null;">
+    <button [class.active]="activeSection === 'profile'" (click)="onTabChange('profile')">
       <i class="fa-solid fa-user-cog"></i> Mon Profil
+    </button>
+    <button [class.active]="activeSection === 'reclamations'" (click)="onTabChange('reclamations')">
+      <i class="fa-solid fa-circle-exclamation"></i> Réclamations
     </button>
   </div>
 
@@ -85,40 +88,69 @@
       </form>
     </div>
 
-    <!-- Default Parking Grid -->
-    <div *ngIf="!selectedParking && !selectedParkingForBooking">
-      <h3 style="margin-bottom: 1.5rem;"><i class="fa-solid fa-search" style="color: var(--primary); margin-right: 0.5rem;"></i> Sélectionnez une action sur un parking</h3>
-      <div class="grid-3" *ngIf="parkings.length > 0">
-        <div class="glass-card" *ngFor="let p of parkings" style="display: flex; flex-direction: column; justify-content: space-between; height: 100%;">
-          <div>
-            <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1rem;">
-              <h4 style="color: var(--primary); font-size: 1.2rem;">{{ p.name }}</h4>
-              <span class="badge badge-approved" style="font-size: 0.65rem;">Ouvert</span>
-            </div>
-            <p style="font-size: 0.9rem; color: var(--text-secondary); margin-bottom: 0.5rem;">
-              <i class="fa-solid fa-location-dot" style="margin-right: 0.25rem;"></i> {{ p.address }}, {{ p.city }}
-            </p>
-            <p style="font-size: 0.9rem; color: var(--text-secondary); margin-bottom: 1rem;">
-              <i class="fa-solid fa-circle-info" style="margin-right: 0.25rem;"></i> Places libres: <strong>{{ p.availableSpots }} / {{ p.totalSpots }}</strong>
-            </p>
-            <div style="background: rgba(255,255,255,0.03); padding: 0.75rem; border-radius: var(--border-radius-sm); border: 1px solid var(--glass-border); margin-bottom: 1.5rem;">
-              <span style="font-size: 0.8rem; color: var(--text-muted);">Tarif Horaire :</span>
-              <strong style="font-size: 1.1rem; color: var(--accent); margin-left: 0.5rem;">{{ p.pricePerHour }} DT/h</strong>
-            </div>
-          </div>
-          <div style="display: flex; flex-direction: column; gap: 0.5rem;">
-            <button class="btn btn-primary" (click)="startBooking(p)" [disabled]="p.availableSpots === 0">
-              <i class="fa-solid fa-calendar-plus"></i> Réserver une place
-            </button>
-            <button class="btn btn-secondary" (click)="selectParking(p)">
-              <i class="fa-solid fa-ticket"></i> Voir les abonnements
-            </button>
-          </div>
+    <!-- Map view for parking selection -->
+    <div *ngIf="!selectedParking && !selectedParkingForBooking" style="margin-top:1.5rem;">
+
+      <!-- Header + Legend -->
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;flex-wrap:wrap;gap:0.75rem;">
+        <h3 style="margin:0;">
+          <i class="fa-solid fa-map-location-dot" style="color:var(--primary);margin-right:0.5rem;"></i>
+          Choisissez un parking sur la carte
+        </h3>
+        <div style="display:flex;gap:1rem;font-size:0.8rem;color:var(--text-secondary);">
+          <span>🟢 Disponible</span>
+          <span>🟠 Presque plein</span>
+          <span>🔴 Complet</span>
         </div>
       </div>
-      <div class="empty-state glass-card" *ngIf="parkings.length === 0" style="text-align: center; padding: 4rem 0;">
-        <i class="fa-solid fa-square-parking" style="font-size: 3rem; color: var(--text-muted); margin-bottom: 1rem;"></i>
-        <p>Aucun parking n'est actuellement disponible.</p>
+
+      <!-- Map container -->
+      <div style="border-radius:16px;overflow:hidden;border:1px solid var(--glass-border);box-shadow:0 4px 24px rgba(0,0,0,0.3);">
+        <div id="client-parking-map" style="height:520px;width:100%;"></div>
+      </div>
+
+      <!-- Loading / empty state -->
+      <div *ngIf="isLoading" style="text-align:center;padding:2rem;color:var(--text-muted);">
+        <i class="fa-solid fa-spinner fa-spin" style="font-size:1.5rem;"></i>
+        <p>Chargement des parkings...</p>
+      </div>
+      <div *ngIf="!isLoading && parkings.length === 0" class="empty-state glass-card" style="text-align:center;padding:3rem;margin-top:1rem;">
+        <i class="fa-solid fa-square-parking" style="font-size:3rem;color:var(--text-muted);margin-bottom:1rem;"></i>
+        <p>Aucun parking disponible pour le moment.</p>
+      </div>
+
+      <!-- Quick-access cards below the map -->
+      <div *ngIf="!isLoading && parkings.length > 0">
+        <h4 style="margin:1.5rem 0 1rem;color:var(--text-secondary);font-size:0.9rem;text-transform:uppercase;letter-spacing:0.05em;">
+          <i class="fa-solid fa-list" style="margin-right:0.5rem;"></i> Accès rapide
+        </h4>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:1rem;">
+          <div *ngFor="let p of parkings" class="glass-card" style="padding:1rem;cursor:pointer;display:flex;flex-direction:column;gap:0.5rem;"
+            (click)="startBooking(p)" [style.opacity]="p.availableSpots === 0 ? '0.5' : '1'">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+              <strong style="color:var(--primary);font-size:0.95rem;">{{ p.name }}</strong>
+              <span style="font-size:0.72rem;padding:3px 8px;border-radius:20px;font-weight:600;"
+                [style.background]="p.availableSpots === 0 ? 'rgba(239,68,68,0.2)' : 'rgba(34,197,94,0.2)'"
+                [style.color]="p.availableSpots === 0 ? '#ef4444' : '#22c55e'">
+                {{ p.availableSpots === 0 ? 'Complet' : p.availableSpots + ' libres' }}
+              </span>
+            </div>
+            <p style="font-size:0.78rem;color:var(--text-muted);margin:0;">📍 {{ p.address }}, {{ p.city }}</p>
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span style="font-size:0.85rem;color:var(--accent);font-weight:700;">{{ p.pricePerHour }} DT/h</span>
+              <div style="display:flex;gap:0.5rem;">
+                <button class="btn btn-primary" style="padding:4px 12px;font-size:0.75rem;"
+                  [disabled]="p.availableSpots === 0" (click)="$event.stopPropagation(); startBooking(p)">
+                  Réserver
+                </button>
+                <button class="btn btn-secondary" style="padding:4px 12px;font-size:0.75rem;"
+                  (click)="$event.stopPropagation(); selectParking(p)">
+                  Abonnement
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -392,6 +424,11 @@
         <i class="fa-solid fa-save"></i> Enregistrer mon Profil
       </button>
     </form>
+  </div>
+  
+  <!-- Client Claims Tab -->
+  <div *ngIf="activeSection === 'reclamations'" style="margin-top: 1.5rem;">
+    <app-reclamation></app-reclamation>
   </div>
 </div>
 

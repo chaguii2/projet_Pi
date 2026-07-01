@@ -12,6 +12,7 @@ import { ClientComponent } from './features/client/client.component';
 import { HeaderComponent } from './shared/components/header/header.component';
 import { AuthInterceptor } from './core/interceptors/auth.interceptor';
 import { EmployeeComponent } from './features/employee/employee.component';
+import { ReclamationComponent } from './features/reclamation/reclamation.component';
 
 @NgModule({
   declarations: [
@@ -21,7 +22,8 @@ import { EmployeeComponent } from './features/employee/employee.component';
     CompanyComponent,
     ClientComponent,
     HeaderComponent,
-    EmployeeComponent
+    EmployeeComponent,
+    ReclamationComponent
   ],
   imports: [
     BrowserModule,

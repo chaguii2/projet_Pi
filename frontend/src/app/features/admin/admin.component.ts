@@ -18,7 +18,7 @@ export class AdminComponent implements OnInit {
   allReservations: any[] = [];
   profile: any = null;
 
-  activeSection: 'companies' | 'parkings' | 'simulation' | 'subscriptions' | 'reservations' | 'profile' = 'companies';
+  activeSection: 'companies' | 'parkings' | 'simulation' | 'subscriptions' | 'reservations' | 'profile' | 'reclamations' = 'companies';
   
   // Profile inputs
   profileName = '';
