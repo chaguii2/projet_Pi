@@ -2,6 +2,7 @@
 const User = require('../models/User');
 const UserRoles = require('../models/UserRoles');
 const Parking = require('../models/Parking');
+const ParkingSpot = require('../models/ParkingSpot');
 const { sendEmail } = require('../utils/emailService');
 const { ForbiddenError, NotFoundError, UnauthorizedError } = require('../utils/errors');
 
@@ -122,6 +123,12 @@ class AdminService {
     parking.status = 'approved';
     await parking.save();
 
+    // ── Auto-générer les places si elles n'existent pas encore ────────────────
+    const existingSpots = await ParkingSpot.countDocuments({ parkingId });
+    if (existingSpots === 0 && parking.totalSpots > 0) {
+      await this._autoGenerateSpots(parking);
+    }
+
     // Récupérer l'entreprise pour lui envoyer la notification par email
     const company = await User.findById(parking.companyId);
     if (company) {
@@ -145,6 +152,51 @@ class AdminService {
 
     return parking;
   }
+
+  // ── Génération automatique de places à partir de totalSpots ────────────────
+  async _autoGenerateSpots(parking) {
+    const total = parking.totalSpots;
+    const spots = [];
+    const zones = ['A', 'B', 'C', 'D'];
+    const spotsPerZone = Math.ceil(total / zones.length);
+    let count = 0;
+
+    for (const zone of zones) {
+      for (let i = 1; i <= spotsPerZone && count < total; i++) {
+        const spotNumber = zone + i.toString().padStart(2, '0');
+        let type = 'STANDARD';
+        if (i === 1) type = 'HANDICAP';
+        else if (i % 8 === 0) type = 'ELECTRIC';
+        else if (i % 5 === 0) type = 'COMPACT';
+
+        spots.push({
+          parkingId: parking._id,
+          spotNumber,
+          row: Math.ceil(i / 5),
+          column: ((i - 1) % 5) + 1,
+          level: 0,
+          zone,
+          type,
+          priceMultiplier: type === 'HANDICAP' ? 0.8 : type === 'ELECTRIC' ? 1.2 : 1.0,
+          isAvailable: true,
+          isReserved: false,
+          status: 'ACTIVE'
+        });
+        count++;
+      }
+    }
+
+    await ParkingSpot.insertMany(spots);
+    // Mettre à jour availableSpots = totalSpots
+    await Parking.findByIdAndUpdate(parking._id, {
+      availableSpots: spots.length,
+      totalSpots: spots.length
+    });
+
+    console.log('✅ ' + spots.length + ' places générées automatiquement pour: ' + parking.name);
+  }
+
+
 
   async rejectParking(parkingId, reason, currentUser) {
     this._requireAdmin(currentUser);

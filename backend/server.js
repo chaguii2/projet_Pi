@@ -40,7 +40,8 @@ const adminRoutes   = require('./src/routes/admin');
 const iaRoutes      = require('./src/routes/ia');
 const parkingRoutes = require('./src/routes/parking');
 const subscriptionRoutes = require('./src/routes/subscription');
-const reservationRoutes = require('./src/routes/reservation');
+const reservationRoutes  = require('./src/routes/reservation');
+const claimRoutes        = require('./src/routes/claims');
 
 app.use('/api/auth',         authRoutes);
 app.use('/api/users',        userRoutes);
@@ -49,6 +50,7 @@ app.use('/api/ia',           iaRoutes);
 app.use('/api/parking',      parkingRoutes);
 app.use('/api/subscriptions', subscriptionRoutes);
 app.use('/api/reservations', reservationRoutes);
+app.use('/api/claims',       claimRoutes);
 
 // ==================== MOCK EMAILS ====================
 const MockEmail = require('./src/models/MockEmail');
@@ -82,13 +84,15 @@ app.delete('/api/mock-emails', protect, async (req, res) => {
   }
 });
 
-// ==================== FICHIERS STATIQUES (SPA) ====================
+// ==================== FICHIERS STATIQUES (SPA + UPLOADS) ====================
 const path = require('path');
-app.use(express.static(path.join(__dirname, '../frontend')));
+app.use(express.static(path.join(__dirname, '../frontend/dist/frontend/browser')));
+// Servir les pièces jointes des réclamations
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 app.use((req, res, next) => {
   if (req.method === 'GET' && !req.path.startsWith('/api') && !req.path.includes('.')) {
-    return res.sendFile(path.join(__dirname, '../frontend/index.html'));
+    return res.sendFile(path.join(__dirname, '../frontend/dist/frontend/browser/index.html'));
   }
   next();
 });
@@ -127,8 +131,9 @@ require('./src/models/ParkingSpot');
 require('./src/models/SubscriptionPlan');
 require('./src/models/Subscription');
 require('./src/models/Reservation');
+require('./src/models/Claim');
 
-console.log('✅ Modèles Utilisateur, Parking, ParkingSpot et Reservation chargés');
+console.log('✅ Modèles Utilisateur, Parking, ParkingSpot, Reservation et Claim chargés');
 
 // ==================== JOB AUTO-EXPIRATION DES RÉSERVATIONS ====================
 // Vérifie toutes les 5 minutes les réservations "pending" expirées

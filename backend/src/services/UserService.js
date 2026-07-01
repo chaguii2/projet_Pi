@@ -228,6 +228,7 @@ class UserService {
       city,
       zipCode,
       totalSpots,
+      availableSpots: totalSpots, // Initialiser à totalSpots — pas 0
       pricePerHour,
       companyId: currentUser.id,
       location: location || { type: 'Point', coordinates: [10.1815, 36.8065] }, // Default coordinates to Tunis
