@@ -29,14 +29,46 @@
         <button class="btn btn-secondary" style="width: auto; padding: 0.35rem 0.75rem; font-size: 0.85rem;" (click)="selectedParkingForBooking = null">Fermer</button>
       </div>
 
+      <!-- Grille interactive des Places -->
+      <div style="margin-bottom: 2rem;">
+        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--glass-border); padding-bottom: 0.5rem; margin-bottom: 1rem;">
+          <h4 style="margin: 0; color: var(--text-secondary);">
+            <i class="fa-solid fa-square-parking" style="color: var(--primary); margin-right: 0.5rem;"></i>
+            Sélectionnez une place de parking libre dans la grille :
+          </h4>
+          <div style="display: flex; gap: 0.5rem;">
+            <span class="badge" style="background: rgba(16, 185, 129, 0.1); color: var(--accent); border: 1px solid rgba(16, 185, 129, 0.2); font-size: 0.75rem; padding: 3px 8px;">Libre</span>
+            <span class="badge" style="background: rgba(168, 85, 247, 0.1); color: var(--secondary); border: 1px solid rgba(168, 85, 247, 0.2); font-size: 0.75rem; padding: 3px 8px;">Occupé</span>
+            <span class="badge" style="background: rgba(245, 158, 11, 0.1); color: var(--warning); border: 1px solid rgba(245, 158, 11, 0.2); font-size: 0.75rem; padding: 3px 8px;">Réservé</span>
+            <span class="badge" style="background: rgba(239, 68, 68, 0.1); color: var(--danger); border: 1px solid rgba(239, 68, 68, 0.2); font-size: 0.75rem; padding: 3px 8px;">Hors service</span>
+          </div>
+        </div>
+
+        <div class="spots-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 1rem;" *ngIf="bookingSpots.length > 0">
+          <div *ngFor="let spot of bookingSpots" 
+               [class]="'spot-item spot-' + getSpotDisplayStatus(spot)"
+               [class.selected]="bookingSpotId === spot._id"
+               [style.opacity]="getSpotDisplayStatus(spot) !== 'available' ? '0.4' : '1'"
+               [style.cursor]="getSpotDisplayStatus(spot) !== 'available' ? 'not-allowed' : 'pointer'"
+               (click)="selectSpotForBooking(spot)">
+            <i class="fa-solid" 
+               [ngClass]="getSpotDisplayStatus(spot) === 'available' ? 'fa-circle-check' : (getSpotDisplayStatus(spot) === 'occupied' ? 'fa-car' : (getSpotDisplayStatus(spot) === 'reserved' ? 'fa-bookmark' : 'fa-triangle-exclamation'))"
+               style="font-size: 1.25rem; margin-bottom: 0.5rem; display: block;"></i>
+            <strong style="font-size: 1.05rem; display: block;">{{ spot.spotNumber }}</strong>
+            <span style="font-size: 0.65rem; color: var(--text-secondary); text-transform: uppercase;">{{ spot.type }}</span>
+          </div>
+        </div>
+        <div *ngIf="bookingSpots.length === 0" style="text-align: center; padding: 2rem 0; color: var(--text-muted);">
+          <i class="fa-solid fa-spinner fa-spin" style="font-size: 1.5rem; margin-bottom: 0.5rem; display: block;"></i>
+          Chargement de la grille des places...
+        </div>
+      </div>
+
       <form (submit)="onSubmitBooking($event)">
         <div class="grid-3">
           <div class="form-group">
             <label>Choisir la place</label>
-            <select class="form-control" [(ngModel)]="bookingSpotId" name="spotId" required>
-              <option value="" disabled selected>Sélectionnez une place libre...</option>
-              <option *ngFor="let s of bookingSpots" [value]="s._id">Place {{ s.spotNumber }} ({{ s.type }})</option>
-            </select>
+            <input type="text" class="form-control" [value]="getSelectedSpotNumber()" readonly placeholder="Sélectionnez une place dans la grille..." style="font-weight: bold; color: var(--accent); background: rgba(255, 255, 255, 0.03);" required>
             <span *ngIf="bookingSpots.length === 0" style="font-size: 0.75rem; color: var(--danger);">Aucune place libre disponible.</span>
           </div>
 
@@ -82,7 +114,7 @@
           <textarea class="form-control" [(ngModel)]="bookingNotes" name="notes" rows="2" placeholder="Instructions particulières pour le stationnement..."></textarea>
         </div>
 
-        <button class="btn btn-primary" type="submit" [disabled]="isLoading || bookingSpots.length === 0" style="width: auto;">
+        <button class="btn btn-primary" type="submit" [disabled]="isLoading || !bookingSpotId" style="width: auto;">
           <i class="fa-solid fa-calendar-check"></i> Confirmer la réservation
         </button>
       </form>

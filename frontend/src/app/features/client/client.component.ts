@@ -233,18 +233,38 @@ export class ClientComponent implements OnInit, AfterViewInit, OnDestroy {
     this.bookingEndTime = this.formatDateTimeLocal(plusTwo);
 
     this.isLoading = true;
-    // Use the dedicated available-spots endpoint which correctly filters by isAvailable=true & isReserved=false
-    this.parkingService.getAvailableSpots(parking._id || parking.id).subscribe({
+    // Fetch all spots to render the grid with actual statuses
+    this.parkingService.getSpotsByParking(parking._id || parking.id).subscribe({
       next: (res) => {
         this.isLoading = false;
-        // Backend returns { success: true, data: [...spots...] }
         this.bookingSpots = res.data || res.spots || [];
       },
       error: () => {
         this.isLoading = false;
-        this.showToast('Erreur lors du chargement des places disponibles.', 'error');
+        this.showToast('Erreur lors du chargement des places.', 'error');
       }
     });
+  }
+
+  getSpotDisplayStatus(spot: any): string {
+    if (spot.status === 'MAINTENANCE' || spot.status === 'BLOCKED') return 'maintenance';
+    if (spot.isReserved) return 'reserved';
+    if (!spot.isAvailable) return 'occupied';
+    return 'available';
+  }
+
+  selectSpotForBooking(spot: any): void {
+    const status = this.getSpotDisplayStatus(spot);
+    if (status !== 'available') {
+      this.showToast(`Cette place n'est pas disponible pour la réservation (elle est ${status === 'occupied' ? 'occupée' : status === 'reserved' ? 'réservée' : 'en maintenance'}).`, 'error');
+      return;
+    }
+    this.bookingSpotId = spot._id;
+  }
+
+  getSelectedSpotNumber(): string {
+    const spot = this.bookingSpots.find(s => s._id === this.bookingSpotId);
+    return spot ? `Place ${spot.spotNumber} (${spot.type})` : '';
   }
 
   formatDateTimeLocal(date: Date): string {
